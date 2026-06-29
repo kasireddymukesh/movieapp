@@ -2,52 +2,66 @@ import React, { useEffect, useState } from "react";
 import Search from "./Components/Search.jsx";
 import Spinner from "./Components/Spinner.jsx";
 import MovieCard from "./Components/MovieCard.jsx";
-import {useDebounce} from 'react-use'
+import { useDebounce } from "react-use";
 import { getTrendingMovies, updateSearchCount } from "./appwrite.js";
 
 const API_BASE_URL = "https://api.themoviedb.org/3";
-
 const API_KEY = import.meta.env.VITE_TMDB_API_KEY;
-
-const API_OPTIONS = {
-  method: "GET",
-  headers: {
-    accept: "application/json",
-    Authorization: `Bearer ${API_KEY}`,
-  },
-};
 
 const App = () => {
   const [searchTerm, setSearchTerm] = useState("");
-  const [errorMessage, setErrorMessage] = useState("");
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState("");
   const [movieList, setMovieList] = useState([]);
-  const [trendingMovies,setTrendingMovies] = useState([]);
+  const [trendingMovies, setTrendingMovies] = useState([]);
+  const [errorMessage, setErrorMessage] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const[debounceSearchTerm,setDebouncedSearchTerm] = useState('')
-  
-  useDebounce(()=>setDebouncedSearchTerm(searchTerm), 500,[searchTerm])
-  const fetchMovies = async (query = '') => {
+
+  useDebounce(
+    () => {
+      setDebouncedSearchTerm(searchTerm);
+    },
+    500,
+    [searchTerm]
+  );
+
+  const fetchMovies = async (query = "") => {
     setIsLoading(true);
     setErrorMessage("");
 
     try {
       const endpoint = query
-      ? `${API_BASE_URL}/search/movie?query=${encodeURIComponent(query)}`
-      :`${API_BASE_URL}/discover/movie?sort_by=popularity.desc`;
+        ? `${API_BASE_URL}/search/movie?query=${encodeURIComponent(query)}`
+        : `${API_BASE_URL}/discover/movie?sort_by=popularity.desc`;
 
-      const response = await fetch(endpoint, API_OPTIONS);
+      console.log("API_KEY:", API_KEY);
+      console.log("API_KEY Type:", typeof API_KEY);
+      console.log("API_KEY Length:", API_KEY?.length);
+      console.log("API_KEY Raw:", JSON.stringify(API_KEY));
+      console.log("Endpoint:", endpoint);
+
+      const response = await fetch(endpoint, {
+        method: "GET",
+        headers: {
+          accept: "application/json",
+          Authorization: `Bearer ${API_KEY?.trim()}`,
+        },
+      });
+
+      console.log("Response Status:", response.status);
 
       if (!response.ok) {
-        throw new Error("Failed to fetch movies");
+        const errorText = await response.text();
+        console.error("TMDB Error:", errorText);
+        throw new Error(`Failed to fetch movies (${response.status})`);
       }
 
       const data = await response.json();
 
       setMovieList(data.results || []);
-      if (query && data.results.length > 0){
-        await updateSearchCount(query,data.results[0])
-      }
 
+      if (query && data.results?.length > 0) {
+        await updateSearchCount(query, data.results[0]);
+      }
     } catch (error) {
       console.error("Error fetching movies:", error);
 
@@ -60,25 +74,27 @@ const App = () => {
       setIsLoading(false);
     }
   };
-  const loadTrendingMovies = async() => {
-    try{
 
+  const loadTrendingMovies = async () => {
+    try {
       const movies = await getTrendingMovies();
-      setTrendingMovies(movies);
 
-    }catch(error){
-      console.error(`error fetching trending movies: ${error}`);
-      
+      if (movies) {
+        setTrendingMovies(movies);
+      }
+    } catch (error) {
+      console.error("Error fetching trending movies:", error);
     }
-  }
+  };
 
   useEffect(() => {
-    fetchMovies(debounceSearchTerm);
-  }, [debounceSearchTerm]);
+    fetchMovies(debouncedSearchTerm);
+  }, [debouncedSearchTerm]);
 
-  useEffect(()=>{
+  useEffect(() => {
     loadTrendingMovies();
-  },[])
+  }, []);
+
   return (
     <main>
       <div className="pattern" />
@@ -106,12 +122,16 @@ const App = () => {
               {trendingMovies.map((movie, index) => (
                 <li key={movie.$id}>
                   <p>{index + 1}</p>
-                  <img src={movie.poster_url} alt={movie.title} />
+                  <img
+                    src={movie.poster_url}
+                    alt={movie.title}
+                  />
                 </li>
               ))}
             </ul>
           </section>
         )}
+
         <section className="all-movies">
           <h2>All Movies</h2>
 
